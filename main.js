@@ -180,6 +180,55 @@ function registerIpcHandlers() {
       .map((r) => r.m)
   );
 
+  // 统计：某个月的总额、笔数、日均 + 各大类占比
+  ipcMain.handle('db:getStatsByMonth', (_event, month) => {
+    const m = String(month || '');
+    if (!/^\d{4}-\d{2}$/.test(m)) throw new Error('月份格式不正确');
+    const totalRow = db
+      .prepare('SELECT COUNT(*) AS c, COALESCE(SUM(amount_cents), 0) AS total FROM expenses WHERE date LIKE ?')
+      .get(`${m}%`);
+    const byTop = db
+      .prepare(
+        `SELECT p.name AS name, SUM(e.amount_cents) AS totalCents
+         FROM expenses e
+         JOIN categories c ON c.id = e.category_id
+         JOIN categories p ON p.id = c.parent_id
+         WHERE e.date LIKE ?
+         GROUP BY p.id
+         ORDER BY totalCents DESC`
+      )
+      .all(`${m}%`);
+    // 日均支出：当月按「已过天数」算，历史月份按该月总天数算
+    const [y, mm] = m.split('-').map(Number);
+    const now = new Date();
+    const isCurrentMonth = now.getFullYear() === y && now.getMonth() + 1 === mm;
+    const days = isCurrentMonth ? now.getDate() : new Date(y, mm, 0).getDate();
+    return {
+      month: m,
+      count: totalRow.c,
+      totalCents: totalRow.total,
+      avgDailyCents: totalRow.total / days,
+      byTop,
+    };
+  });
+
+  // 统计：近 12 个月每月总额（没有记录的月份补 0，保证趋势图连续）
+  ipcMain.handle('db:getMonthlyTotals', () => {
+    const months = [];
+    const now = new Date();
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    }
+    const rows = db
+      .prepare(
+        'SELECT substr(date, 1, 7) AS m, COALESCE(SUM(amount_cents), 0) AS total, COUNT(*) AS c FROM expenses GROUP BY substr(date, 1, 7)'
+      )
+      .all();
+    const map = Object.fromEntries(rows.map((r) => [r.m, r]));
+    return months.map((m) => ({ month: m, totalCents: map[m]?.total || 0, count: map[m]?.c || 0 }));
+  });
+
   // 今天已记的笔数和总额（金额以「分」为单位返回，界面再换算成元）
   ipcMain.handle('db:getTodaySummary', () => {
     const row = db

@@ -10,4 +10,6 @@ contextBridge.exposeInMainWorld('heimaAPI', {
   getMonths: () => ipcRenderer.invoke('db:getMonths'),
   updateExpense: (data) => ipcRenderer.invoke('db:updateExpense', data),
   deleteExpense: (id) => ipcRenderer.invoke('db:deleteExpense', id),
+  getStatsByMonth: (month) => ipcRenderer.invoke('db:getStatsByMonth', month),
+  getMonthlyTotals: () => ipcRenderer.invoke('db:getMonthlyTotals'),
 });
