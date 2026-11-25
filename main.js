@@ -62,12 +62,55 @@ function initDatabase() {
   console.log(`[黑马记账] 数据库就绪：${dbPath}`);
 }
 
+// 今天的日期，格式 YYYY-MM-DD
+function localDateStr(d = new Date()) {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+const PAYMENT_METHODS = ['现金', '微信', '支付宝', '银行卡', '其他'];
+
 // 界面通过这里的「窗口」与数据库交互（后续里程碑继续扩充）
 function registerIpcHandlers() {
   ipcMain.handle('db:getCategories', () =>
     db.prepare('SELECT id, parent_id, name, sort_order FROM categories ORDER BY sort_order, id').all()
   );
   ipcMain.handle('db:getDataPath', () => dbPath);
+
+  // 记一笔：保存一条支出记录（校验通过才写入）
+  ipcMain.handle('db:addExpense', (_event, data) => {
+    const { amountCents, categoryId, date, note = '', paymentMethod } = data || {};
+    if (!Number.isInteger(amountCents) || amountCents <= 0) {
+      throw new Error('金额不正确');
+    }
+    const cat = db.prepare('SELECT id, parent_id FROM categories WHERE id = ?').get(categoryId);
+    if (!cat || cat.parent_id === null) {
+      throw new Error('请选择二级分类');
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
+      throw new Error('日期格式不正确');
+    }
+    if (!PAYMENT_METHODS.includes(paymentMethod)) {
+      throw new Error('支付方式不正确');
+    }
+    const { lastInsertRowid } = db
+      .prepare(
+        'INSERT INTO expenses (amount_cents, category_id, date, note, payment_method) VALUES (?, ?, ?, ?, ?)'
+      )
+      .run(amountCents, categoryId, String(date), String(note), paymentMethod);
+    return { ok: true, id: Number(lastInsertRowid) };
+  });
+
+  // 今天已记的笔数和总额（金额以「分」为单位返回，界面再换算成元）
+  ipcMain.handle('db:getTodaySummary', () => {
+    const row = db
+      .prepare(
+        'SELECT COUNT(*) AS c, COALESCE(SUM(amount_cents), 0) AS total FROM expenses WHERE date = ?'
+      )
+      .get(localDateStr());
+    return { count: row.c, totalCents: row.total };
+  });
 }
 
 function createWindow() {

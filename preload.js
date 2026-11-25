@@ -4,4 +4,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('heimaAPI', {
   getCategories: () => ipcRenderer.invoke('db:getCategories'),
   getDataPath: () => ipcRenderer.invoke('db:getDataPath'),
+  addExpense: (data) => ipcRenderer.invoke('db:addExpense', data),
+  getTodaySummary: () => ipcRenderer.invoke('db:getTodaySummary'),
 });
