@@ -78,8 +78,8 @@ function registerIpcHandlers() {
   );
   ipcMain.handle('db:getDataPath', () => dbPath);
 
-  // 记一笔：保存一条支出记录（校验通过才写入）
-  ipcMain.handle('db:addExpense', (_event, data) => {
+  // 记一笔 / 改一笔共用：校验数据，通过则返回整理好的字段，否则抛出人话报错
+  function validateExpense(data) {
     const { amountCents, categoryId, date, note = '', paymentMethod } = data || {};
     if (!Number.isInteger(amountCents) || amountCents <= 0) {
       throw new Error('金额不正确');
@@ -94,13 +94,91 @@ function registerIpcHandlers() {
     if (!PAYMENT_METHODS.includes(paymentMethod)) {
       throw new Error('支付方式不正确');
     }
+    return { amountCents, categoryId, date: String(date), note: String(note), paymentMethod };
+  }
+
+  // 记一笔：保存一条支出记录（校验通过才写入）
+  ipcMain.handle('db:addExpense', (_event, data) => {
+    const v = validateExpense(data);
     const { lastInsertRowid } = db
       .prepare(
         'INSERT INTO expenses (amount_cents, category_id, date, note, payment_method) VALUES (?, ?, ?, ?, ?)'
       )
-      .run(amountCents, categoryId, String(date), String(note), paymentMethod);
+      .run(v.amountCents, v.categoryId, v.date, v.note, v.paymentMethod);
     return { ok: true, id: Number(lastInsertRowid) };
   });
+
+  // 改一笔：更新一条支出记录
+  ipcMain.handle('db:updateExpense', (_event, data) => {
+    const id = data?.id;
+    const v = validateExpense(data);
+    const r = db
+      .prepare(
+        "UPDATE expenses SET amount_cents = ?, category_id = ?, date = ?, note = ?, payment_method = ?, updated_at = datetime('now', 'localtime') WHERE id = ?"
+      )
+      .run(v.amountCents, v.categoryId, v.date, v.note, v.paymentMethod, id);
+    if (r.changes === 0) throw new Error('记录不存在');
+    return { ok: true };
+  });
+
+  // 删一笔：删除一条支出记录
+  ipcMain.handle('db:deleteExpense', (_event, id) => {
+    const r = db.prepare('DELETE FROM expenses WHERE id = ?').run(id);
+    if (r.changes === 0) throw new Error('记录不存在');
+    return { ok: true };
+  });
+
+  // 账单列表：支持按月份、按分类（大类或小类）、按关键字筛选，按日期倒序
+  ipcMain.handle('db:getExpenses', (_event, filters = {}) => {
+    const { month, categoryId, keyword } = filters;
+    let sql = `
+      SELECT e.*, c.name AS sub_name, p.name AS top_name, p.id AS top_id
+      FROM expenses e
+      JOIN categories c ON c.id = e.category_id
+      LEFT JOIN categories p ON p.id = c.parent_id
+    `;
+    const conds = [];
+    const params = [];
+    if (month && /^\d{4}-\d{2}$/.test(String(month))) {
+      conds.push('e.date LIKE ?');
+      params.push(`${month}%`);
+    }
+    if (categoryId) {
+      const cat = db.prepare('SELECT parent_id FROM categories WHERE id = ?').get(categoryId);
+      if (cat) {
+        if (cat.parent_id === null) {
+          const subs = db.prepare('SELECT id FROM categories WHERE parent_id = ?').all(categoryId).map((r) => r.id);
+          if (subs.length) {
+            conds.push(`e.category_id IN (${subs.map(() => '?').join(',')})`);
+            params.push(...subs);
+          } else {
+            conds.push('1 = 0');
+          }
+        } else {
+          conds.push('e.category_id = ?');
+          params.push(categoryId);
+        }
+      }
+    }
+    if (keyword) {
+      conds.push(
+        '(e.note LIKE ? OR c.name LIKE ? OR p.name LIKE ? OR CAST(ROUND(e.amount_cents / 100.0, 2) AS TEXT) LIKE ?)'
+      );
+      const kw = `%${keyword}%`;
+      params.push(kw, kw, kw, kw);
+    }
+    if (conds.length) sql += ' WHERE ' + conds.join(' AND ');
+    sql += ' ORDER BY e.date DESC, e.id DESC LIMIT 500';
+    return db.prepare(sql).all(...params);
+  });
+
+  // 有记录的月份列表（倒序），供「按月筛选」下拉框使用
+  ipcMain.handle('db:getMonths', () =>
+    db
+      .prepare('SELECT DISTINCT substr(date, 1, 7) AS m FROM expenses ORDER BY m DESC')
+      .all()
+      .map((r) => r.m)
+  );
 
   // 今天已记的笔数和总额（金额以「分」为单位返回，界面再换算成元）
   ipcMain.handle('db:getTodaySummary', () => {

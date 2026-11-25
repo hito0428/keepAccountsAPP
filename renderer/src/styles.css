@@ -315,3 +315,284 @@ body {
     transform: translate(-50%, 0);
   }
 }
+
+/* ============ 账单 ============ */
+.bills-toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.bills-toolbar select,
+.search-input {
+  padding: 9px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text);
+  background: #fff;
+  font-family: inherit;
+  outline: none;
+}
+
+.bills-toolbar select:focus,
+.search-input:focus {
+  border-color: var(--brand);
+}
+
+.search-input {
+  flex: 1;
+  min-width: 220px;
+}
+
+.bills-summary {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.bills-summary b {
+  color: var(--brand);
+  font-size: 16px;
+}
+
+.bills-card {
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+
+.bills-head,
+.bill-row {
+  display: grid;
+  grid-template-columns: 132px 150px 1fr 76px 110px 110px;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 16px;
+}
+
+.bills-head {
+  background: #f9fafb;
+  font-size: 13px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.bill-row {
+  font-size: 14px;
+  border-bottom: 1px solid #f3f4f6;
+  transition: background 0.12s ease;
+}
+
+.bill-row:hover {
+  background: #f8fafc;
+}
+
+.bill-row:last-child {
+  border-bottom: none;
+}
+
+.bill-date {
+  color: var(--text-secondary);
+}
+
+.cat-badge {
+  display: inline-block;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.bill-note {
+  color: var(--text-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bill-amount {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.link-btn {
+  border: none;
+  background: none;
+  color: var(--brand);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 6px;
+  font-family: inherit;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.link-btn.danger {
+  color: #dc2626;
+}
+
+.bills-empty {
+  text-align: center;
+  color: #9ca3af;
+  font-size: 14px;
+  padding: 48px 20px;
+}
+
+.ta-right {
+  text-align: right;
+}
+
+.ta-center {
+  text-align: center;
+}
+
+/* 编辑面板 */
+.edit-panel {
+  padding: 16px;
+  border-bottom: 1px solid #f3f4f6;
+  background: #fffbeb;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.edit-line {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.edit-yuan {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.edit-amount {
+  width: 140px;
+  font-size: 20px;
+  font-weight: 700;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-family: inherit;
+  outline: none;
+}
+
+.edit-amount:focus {
+  border-color: var(--brand);
+}
+
+.edit-line select,
+.edit-line input[type="date"],
+.edit-note {
+  padding: 8px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text);
+  font-family: inherit;
+  outline: none;
+  background: #fff;
+}
+
+.edit-line select:focus,
+.edit-line input:focus {
+  border-color: var(--brand);
+}
+
+.edit-note {
+  flex: 1;
+  min-width: 160px;
+}
+
+.btn-primary,
+.btn-plain,
+.btn-danger {
+  padding: 8px 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+  font-family: inherit;
+  border: 1px solid transparent;
+}
+
+.btn-primary {
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+.btn-primary:hover {
+  background: #1d4ed8;
+}
+
+.btn-plain {
+  background: #fff;
+  border-color: #d1d5db;
+  color: var(--text);
+}
+
+.btn-plain:hover {
+  background: #f9fafb;
+}
+
+.btn-danger {
+  background: #dc2626;
+  color: #fff;
+  font-weight: 600;
+}
+
+.btn-danger:hover {
+  background: #b91c1c;
+}
+
+/* 删除确认弹窗 */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.modal-card {
+  background: #fff;
+  border-radius: 16px;
+  padding: 24px;
+  width: 360px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+.modal-card h3 {
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+
+.modal-desc {
+  font-size: 14px;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.modal-warn {
+  font-size: 13px;
+  color: #dc2626;
+  margin-bottom: 18px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}

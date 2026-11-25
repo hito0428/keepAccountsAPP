@@ -1,18 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-
-const PAYMENT_METHODS = ['现金', '微信', '支付宝', '银行卡', '其他'];
-
-function todayStr() {
-  const d = new Date();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${m}-${day}`;
-}
-
-// 去掉 Electron 报错里的技术前缀，只留下人能看懂的提示
-function cleanError(err) {
-  return String(err?.message || '未知错误').replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-}
+import { cleanError, PAYMENT_METHODS, todayStr } from '../../utils.js';
 
 export default function RecordPage() {
   const [categories, setCategories] = useState([]);
