@@ -83,7 +83,15 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
     },
   });
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // 开发辅助：把界面里的报错和日志转发到终端，方便排查问题
+  win.webContents.on('console-message', (event) => {
+    console.log(`[界面] ${event.message}`);
+  });
+  win.webContents.on('did-fail-load', (_e, code, desc) => {
+    console.error('[黑马记账] 页面加载失败：', code, desc);
+  });
+  // 加载构建后的界面（由 vite build 生成）
+  win.loadFile(path.join(__dirname, 'renderer', 'dist', 'index.html'));
   return win;
 }
 

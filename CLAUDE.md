@@ -53,7 +53,7 @@
 ## 五、技术架构（2026-11-25 由用户拍板）
 
 - **应用框架**：Electron —— 把网页技术装进桌面外壳，VS Code、Slack 同款技术，一套代码同时出 Windows 和 Mac 两个版本
-- **界面技术**：HTML + CSS + JavaScript（原生三件套，无框架、无构建工具；2026-11-26 拍板）
+- **界面技术**：React（界面框架）+ Vite（构建工具），界面代码用 JavaScript 编写（2026-11-26 用户改拍板为 Electron + React，替代此前选定的原生三件套）
 - **数据存储**：SQLite 本地数据库文件，存放在电脑用户数据目录（Windows：`C:\Users\用户名\AppData\Roaming\黑马记账\`，Mac：`~/Library/Application Support/黑马记账/`），数据完全不上传网络；数据库驱动用 Electron 内置能力 node:sqlite，零额外依赖（2026-11-26 拍板）
 - **图表库**：ECharts（百度开源，中文文档，随应用本地打包、离线可用；2026-11-26 拍板）
 - **打包工具**：electron-builder（把代码变成可双击安装的 .exe / .dmg 安装包）

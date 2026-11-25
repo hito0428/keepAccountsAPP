@@ -100,14 +100,6 @@ body {
   padding: 28px 36px;
 }
 
-.page {
-  display: none;
-}
-
-.page.active {
-  display: block;
-}
-
 .page-header {
   margin-bottom: 20px;
 }
