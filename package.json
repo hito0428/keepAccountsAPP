@@ -1,22 +1,60 @@
 {
   "name": "heima-accounting",
   "productName": "黑马记账",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "黑马记账：运行在 Windows 和 Mac 上的个人记账应用",
   "main": "main.js",
   "scripts": {
     "start": "npm run build:renderer && electron .",
-    "build:renderer": "vite build"
+    "build:renderer": "vite build",
+    "make:icon": "electron scripts/make-icon.js",
+    "dist:win": "set ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/&& electron-builder --win",
+    "dist:mac": "ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder --mac"
   },
   "license": "MIT",
   "devDependencies": {
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "vite": "^8.3.8"
   },
   "dependencies": {
     "echarts": "^6.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
+  },
+  "build": {
+    "appId": "com.heima.accounting",
+    "productName": "黑马记账",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/dist/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "asar": true,
+    "electronDownload": {
+      "mirror": "https://npmmirror.com/mirrors/electron/"
+    },
+    "win": {
+      "target": ["nsis"],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": ["zh_CN"],
+      "language": "2052",
+      "shortcutName": "黑马记账"
+    },
+    "mac": {
+      "target": ["dmg"],
+      "icon": "assets/icon.png",
+      "category": "public.app-category.finance"
+    }
   }
 }
