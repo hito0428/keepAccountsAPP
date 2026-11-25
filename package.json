@@ -1,0 +1,17 @@
+{
+  "name": "heima-accounting",
+  "productName": "黑马记账",
+  "version": "0.1.0",
+  "description": "黑马记账：运行在 Windows 和 Mac 上的个人记账应用",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.5.0"
+  },
+  "dependencies": {
+    "echarts": "^6.1.0"
+  }
+}

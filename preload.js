@@ -1,0 +1,7 @@
+// 安全桥接层：给界面提供有限的、安全的数据接口
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('heimaAPI', {
+  getCategories: () => ipcRenderer.invoke('db:getCategories'),
+  getDataPath: () => ipcRenderer.invoke('db:getDataPath'),
+});
