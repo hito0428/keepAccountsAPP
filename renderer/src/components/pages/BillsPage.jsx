@@ -3,10 +3,11 @@ import { cleanError, fmtYuan, PAYMENT_METHODS, shortDate } from '../../utils.js'
 
 export default function BillsPage() {
   const [categories, setCategories] = useState([]);
-  const [expenses, setExpenses] = useState([]);
+  const [records, setRecords] = useState([]);
   const [months, setMonths] = useState([]);
   const [month, setMonth] = useState(''); // '' = 全部月份
   const [catFilter, setCatFilter] = useState(''); // '' = 全部分类
+  const [typeFilter, setTypeFilter] = useState('all'); // all / expense / income
   const [keyword, setKeyword] = useState('');
   const [editing, setEditing] = useState(null); // 正在编辑的记录表单
   const [deleteTarget, setDeleteTarget] = useState(null); // 待删除确认的记录
@@ -33,19 +34,28 @@ export default function BillsPage() {
   useEffect(() => {
     const t = setTimeout(() => {
       window.heimaAPI
-        .getExpenses({
+        .getRecords({
           month: month || null,
           categoryId: catFilter ? Number(catFilter) : null,
+          type: typeFilter === 'all' ? null : typeFilter,
           keyword: keyword.trim() || null,
         })
-        .then(setExpenses)
+        .then(setRecords)
         .catch((e) => setError('账单加载失败：' + cleanError(e)));
     }, 200);
     return () => clearTimeout(t);
-  }, [month, catFilter, keyword, tick]);
+  }, [month, catFilter, typeFilter, keyword, tick]);
 
-  const topCategories = categories.filter((c) => c.parent_id === null);
-  const totalCents = useMemo(() => expenses.reduce((s, e) => s + e.amount_cents, 0), [expenses]);
+  const topCategories = categories.filter((c) => c.parent_id === null && c.type === 'expense');
+  const topIncomeCategories = categories.filter((c) => c.parent_id === null && c.type === 'income');
+  const expTotal = useMemo(
+    () => records.filter((e) => e.type === 'expense').reduce((s, e) => s + e.amount_cents, 0),
+    [records]
+  );
+  const incTotal = useMemo(
+    () => records.filter((e) => e.type === 'income').reduce((s, e) => s + e.amount_cents, 0),
+    [records]
+  );
   const refresh = () => setTick((t) => t + 1);
   const showToast = (msg) => {
     setToast(msg);
@@ -56,6 +66,7 @@ export default function BillsPage() {
     setError('');
     setEditing({
       id: e.id,
+      type: e.type,
       amount: (e.amount_cents / 100).toFixed(2),
       topId: e.top_id,
       subId: e.category_id,
@@ -63,6 +74,11 @@ export default function BillsPage() {
       payment: e.payment_method,
       note: e.note,
     });
+  };
+
+  const switchEditType = (nt) => {
+    const first = categories.find((c) => c.parent_id === null && c.type === nt);
+    setEditing({ ...editing, type: nt, topId: first ? first.id : '', subId: '' });
   };
 
   const saveEdit = async () => {
@@ -77,8 +93,9 @@ export default function BillsPage() {
       return;
     }
     try {
-      await window.heimaAPI.updateExpense({
+      await window.heimaAPI.updateRecord({
         id: editing.id,
+        type: editing.type,
         amountCents: Math.round(Number(trimmed) * 100),
         categoryId: Number(editing.subId),
         date: editing.date,
@@ -96,7 +113,7 @@ export default function BillsPage() {
   const doDelete = async () => {
     setError('');
     try {
-      await window.heimaAPI.deleteExpense(deleteTarget.id);
+      await window.heimaAPI.deleteRecord(deleteTarget.id);
       setDeleteTarget(null);
       showToast('已删除');
       refresh();
@@ -110,7 +127,7 @@ export default function BillsPage() {
     <section>
       <header className="page-header">
         <h1>账单</h1>
-        <p className="page-desc">查看、筛选、编辑每一笔支出</p>
+        <p className="page-desc">查看、筛选、编辑每一笔收支</p>
       </header>
 
       <div className="bills-toolbar">
@@ -122,10 +139,26 @@ export default function BillsPage() {
             </option>
           ))}
         </select>
+        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+          <option value="all">全部类型</option>
+          <option value="expense">仅支出</option>
+          <option value="income">仅收入</option>
+        </select>
         <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
           <option value="">全部分类</option>
           {topCategories.map((t) => (
-            <optgroup key={t.id} label={t.name}>
+            <optgroup key={t.id} label={`支出 · ${t.name}`}>
+              {categories
+                .filter((c) => c.parent_id === t.id)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+          {topIncomeCategories.map((t) => (
+            <optgroup key={t.id} label={`收入 · ${t.name}`}>
               {categories
                 .filter((c) => c.parent_id === t.id)
                 .map((c) => (
@@ -146,7 +179,8 @@ export default function BillsPage() {
       </div>
 
       <div className="bills-summary">
-        共 <b>{expenses.length}</b> 笔 · 合计 <b>{fmtYuan(totalCents)}</b>
+        共 <b>{records.length}</b> 笔 · 支出 <b>{fmtYuan(expTotal)}</b> · 收入{' '}
+        <b className="sum-income">{fmtYuan(incTotal)}</b>
       </div>
 
       {error && <div className="form-error">{error}</div>}
@@ -156,17 +190,24 @@ export default function BillsPage() {
           <span>日期</span>
           <span>分类</span>
           <span>备注</span>
-          <span>支付</span>
+          <span>方式</span>
           <span className="ta-right">金额</span>
           <span className="ta-center">操作</span>
         </div>
 
-        {expenses.length === 0 && <div className="bills-empty">这个筛选条件下还没有记录</div>}
+        {records.length === 0 && <div className="bills-empty">这个筛选条件下还没有记录</div>}
 
-        {expenses.map((e) =>
+        {records.map((e) =>
           editing && editing.id === e.id ? (
             <div className="edit-panel" key={e.id}>
               <div className="edit-line">
+                <select
+                  value={editing.type}
+                  onChange={(ev) => switchEditType(ev.target.value)}
+                >
+                  <option value="expense">支出</option>
+                  <option value="income">收入</option>
+                </select>
                 <span className="edit-yuan">¥</span>
                 <input
                   className="edit-amount"
@@ -183,11 +224,13 @@ export default function BillsPage() {
                     setEditing({ ...editing, topId: Number(ev.target.value), subId: '' })
                   }
                 >
-                  {topCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                  {categories
+                    .filter((c) => c.parent_id === null && c.type === editing.type)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
                 </select>
                 <select
                   value={editing.subId}
@@ -239,7 +282,7 @@ export default function BillsPage() {
             <div className="bill-row" key={e.id}>
               <span className="bill-date">{shortDate(e.date)}</span>
               <span>
-                <span className="cat-badge">
+                <span className={`cat-badge${e.type === 'income' ? ' income' : ''}`}>
                   {e.top_name} · {e.sub_name}
                 </span>
               </span>
@@ -247,7 +290,10 @@ export default function BillsPage() {
                 {e.note || '—'}
               </span>
               <span className="bill-pay">{e.payment_method}</span>
-              <span className="bill-amount ta-right">{fmtYuan(e.amount_cents)}</span>
+              <span className={`bill-amount ta-right${e.type === 'income' ? ' amount-income' : ''}`}>
+                {e.type === 'income' ? '+' : ''}
+                {fmtYuan(e.amount_cents)}
+              </span>
               <span className="ta-center">
                 <button className="link-btn" onClick={() => startEdit(e)}>
                   编辑
@@ -266,7 +312,8 @@ export default function BillsPage() {
           <div className="modal-card" onClick={(ev) => ev.stopPropagation()}>
             <h3>删除这笔记录？</h3>
             <p className="modal-desc">
-              {deleteTarget.date} · {deleteTarget.top_name} · {deleteTarget.sub_name} ·{' '}
+              {deleteTarget.date} · {deleteTarget.type === 'income' ? '收入' : '支出'} ·{' '}
+              {deleteTarget.top_name} · {deleteTarget.sub_name} ·{' '}
               {fmtYuan(deleteTarget.amount_cents)}
             </p>
             <p className="modal-warn">删除后不可恢复</p>

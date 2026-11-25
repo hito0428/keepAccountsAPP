@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { cleanError, PAYMENT_METHODS, todayStr } from '../../utils.js';
+import { cleanError, fmtYuan, PAYMENT_METHODS, todayStr } from '../../utils.js';
+
+const MODES = [
+  { key: 'expense', label: '支出' },
+  { key: 'income', label: '收入' },
+];
 
 export default function RecordPage() {
   const [categories, setCategories] = useState([]);
+  const [mode, setMode] = useState('expense');
   const [amount, setAmount] = useState('');
   const [topId, setTopId] = useState('');
   const [subId, setSubId] = useState('');
@@ -11,7 +17,12 @@ export default function RecordPage() {
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
-  const [summary, setSummary] = useState({ count: 0, totalCents: 0 });
+  const [summary, setSummary] = useState({
+    count: 0,
+    totalCents: 0,
+    incomeCount: 0,
+    incomeTotalCents: 0,
+  });
   const [saving, setSaving] = useState(false);
   const amountRef = useRef(null);
 
@@ -20,7 +31,7 @@ export default function RecordPage() {
       .getCategories()
       .then((cats) => {
         setCategories(cats);
-        const first = cats.find((c) => c.parent_id === null);
+        const first = cats.find((c) => c.parent_id === null && c.type === 'expense');
         if (first) setTopId(first.id);
       })
       .catch((err) => setError('分类加载失败：' + cleanError(err)));
@@ -34,12 +45,16 @@ export default function RecordPage() {
       .catch(() => {});
   };
 
-  const topCategories = categories.filter((c) => c.parent_id === null);
+  const topCategories = categories.filter((c) => c.parent_id === null && c.type === mode);
   const subCategories = categories.filter((c) => c.parent_id === topId);
 
-  const handleTopChange = (id) => {
-    setTopId(Number(id));
+  const switchMode = (m) => {
+    if (m === mode) return;
+    setMode(m);
     setSubId('');
+    setError('');
+    const first = categories.find((c) => c.parent_id === null && c.type === m);
+    setTopId(first ? first.id : '');
   };
 
   const handleSave = async () => {
@@ -64,7 +79,8 @@ export default function RecordPage() {
     }
     setSaving(true);
     try {
-      const result = await window.heimaAPI.addExpense({
+      const result = await window.heimaAPI.addRecord({
+        type: mode,
         amountCents: Math.round(amt * 100),
         categoryId: Number(subId),
         date,
@@ -72,7 +88,7 @@ export default function RecordPage() {
         paymentMethod: payment,
       });
       if (result?.ok) {
-        setToast(`已保存 ¥${amt.toFixed(2)}`);
+        setToast(`已保存${mode === 'income' ? '收入' : '支出'} ¥${amt.toFixed(2)}`);
         setAmount('');
         setNote('');
         amountRef.current?.focus();
@@ -90,16 +106,30 @@ export default function RecordPage() {
     <section>
       <header className="page-header">
         <h1>记一笔</h1>
-        <p className="page-desc">记录今天的花销</p>
+        <p className="page-desc">记录今天的每一笔收支</p>
       </header>
 
-      {summary.count > 0 && (
+      {summary.count + summary.incomeCount > 0 && (
         <div className="today-summary">
-          今天已记 <b>{summary.count}</b> 笔，共 <b>¥{(summary.totalCents / 100).toFixed(2)}</b>
+          今天支出 <b>{summary.count}</b> 笔 <b>{fmtYuan(summary.totalCents)}</b>
+          {' · '}收入 <b>{summary.incomeCount}</b> 笔 <b>{fmtYuan(summary.incomeTotalCents)}</b>
         </div>
       )}
 
       <div className="record-card">
+        <div className="mode-tabs">
+          {MODES.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              className={`mode-tab${mode === t.key ? ' active' : ''}${t.key === 'income' ? ' income' : ''}`}
+              onClick={() => switchMode(t.key)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
         <div className="amount-row">
           <span className="currency">¥</span>
           <input
@@ -118,7 +148,10 @@ export default function RecordPage() {
         <div className="form-row">
           <label className="form-label">分类</label>
           <div className="form-controls category-selects">
-            <select value={topId} onChange={(e) => handleTopChange(e.target.value)}>
+            <select value={topId} onChange={(e) => {
+              setTopId(Number(e.target.value));
+              setSubId('');
+            }}>
               {topCategories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -144,7 +177,9 @@ export default function RecordPage() {
         </div>
 
         <div className="form-row">
-          <label className="form-label">支付方式</label>
+          <label className="form-label">
+            {mode === 'income' ? '到账方式' : '支付方式'}
+          </label>
           <div className="form-controls payment-chips">
             {PAYMENT_METHODS.map((m) => (
               <button

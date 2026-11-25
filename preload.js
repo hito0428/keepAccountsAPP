@@ -2,14 +2,19 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('heimaAPI', {
-  getCategories: () => ipcRenderer.invoke('db:getCategories'),
+  getCategories: (type) => ipcRenderer.invoke('db:getCategories', type),
   getDataPath: () => ipcRenderer.invoke('db:getDataPath'),
-  addExpense: (data) => ipcRenderer.invoke('db:addExpense', data),
+  addRecord: (data) => ipcRenderer.invoke('db:addRecord', data),
   getTodaySummary: () => ipcRenderer.invoke('db:getTodaySummary'),
-  getExpenses: (filters) => ipcRenderer.invoke('db:getExpenses', filters),
+  getRecords: (filters) => ipcRenderer.invoke('db:getRecords', filters),
   getMonths: () => ipcRenderer.invoke('db:getMonths'),
-  updateExpense: (data) => ipcRenderer.invoke('db:updateExpense', data),
-  deleteExpense: (id) => ipcRenderer.invoke('db:deleteExpense', id),
+  updateRecord: (data) => ipcRenderer.invoke('db:updateRecord', data),
+  deleteRecord: (id) => ipcRenderer.invoke('db:deleteRecord', id),
   getStatsByMonth: (month) => ipcRenderer.invoke('db:getStatsByMonth', month),
   getMonthlyTotals: () => ipcRenderer.invoke('db:getMonthlyTotals'),
+  addCategory: (data) => ipcRenderer.invoke('db:addCategory', data),
+  renameCategory: (data) => ipcRenderer.invoke('db:renameCategory', data),
+  deleteCategory: (id) => ipcRenderer.invoke('db:deleteCategory', id),
+  exportCsv: () => ipcRenderer.invoke('db:exportCsv'),
+  openDataFolder: () => ipcRenderer.invoke('db:openDataFolder'),
 });
