@@ -21,9 +21,9 @@ export default function App() {
       .getCategories()
       .then((cats) => {
         const top = cats.filter((c) => c.parent_id === null).length;
-        console.log(`[黑马记账] 分类数据已就绪：${top} 个一级大类、${cats.length - top} 个二级小类`);
+        console.log(`[记账APP] 分类数据已就绪：${top} 个一级大类、${cats.length - top} 个二级小类`);
       })
-      .catch((err) => console.error('[黑马记账] 分类数据加载失败：', err));
+      .catch((err) => console.error('[记账APP] 分类数据加载失败：', err));
   }, []);
 
   const CurrentPage = PAGES.find((p) => p.key === activePage).component;

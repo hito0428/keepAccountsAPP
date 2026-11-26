@@ -4,8 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
-// 让数据目录名为「黑马记账」（与产品文档第五章一致）
-app.setName('黑马记账');
+// 应用显示名称：记账APP（2026-11-27 用户拍板由「黑马记账」更名）
+app.setName('记账APP');
+// 数据仍放在原「黑马记账」目录（2026-11-27 用户拍板：仓库地址不动，老账无缝衔接）
+app.setPath('userData', path.join(app.getPath('appData'), '黑马记账'));
 
 let db = null;
 let dbPath = '';
@@ -47,7 +49,7 @@ function seedCategories(type, list) {
     cat.children.forEach((child, j) => insert.run(lastInsertRowid, child, j, type));
   });
   console.log(
-    `[黑马记账] 首次写入${type === 'income' ? '收入' : '支出'}分类：${list.length} 个一级分类`
+    `[记账APP] 首次写入${type === 'income' ? '收入' : '支出'}分类：${list.length} 个一级分类`
   );
 }
 
@@ -105,7 +107,7 @@ function initDatabase() {
 
   seedCategories('expense', BUILTIN_EXPENSE_CATEGORIES);
   seedCategories('income', BUILTIN_INCOME_CATEGORIES);
-  console.log(`[黑马记账] 数据库就绪：${dbPath}`);
+  console.log(`[记账APP] 数据库就绪：${dbPath}`);
 }
 
 // 今天的日期，格式 YYYY-MM-DD
@@ -391,7 +393,7 @@ function registerIpcHandlers() {
     if (rows.length === 0) return { saved: false, reason: 'empty' };
     const { canceled, filePath } = await dialog.showSaveDialog({
       title: '导出账本备份',
-      defaultPath: `黑马记账备份-${localDateStr()}.csv`,
+      defaultPath: `记账APP备份-${localDateStr()}.csv`,
       filters: [{ name: 'CSV 文件', extensions: ['csv'] }],
     });
     if (canceled || !filePath) return { saved: false, reason: 'canceled' };
@@ -435,7 +437,7 @@ function createWindow() {
     height: 800,
     minWidth: 960,
     minHeight: 640,
-    title: '黑马记账',
+    title: '记账APP',
     autoHideMenuBar: true,
     backgroundColor: '#f5f7fa',
     webPreferences: {
@@ -447,7 +449,7 @@ function createWindow() {
     console.log(`[界面] ${event.message}`);
   });
   win.webContents.on('did-fail-load', (_e, code, desc) => {
-    console.error('[黑马记账] 页面加载失败：', code, desc);
+    console.error('[记账APP] 页面加载失败：', code, desc);
   });
   // 加载构建后的界面（由 vite build 生成）
   win.loadFile(path.join(__dirname, 'renderer', 'dist', 'index.html'));

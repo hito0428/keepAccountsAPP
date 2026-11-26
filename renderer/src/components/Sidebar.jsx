@@ -2,8 +2,8 @@ export default function Sidebar({ items, active, onChange }) {
   return (
     <aside className="sidebar">
       <div className="logo">
-        <span className="logo-mark">🐎</span>
-        <span className="logo-text">黑马记账</span>
+        <span className="logo-mark">📒</span>
+        <span className="logo-text">记账APP</span>
       </div>
       <nav className="nav">
         {items.map((item) => (
