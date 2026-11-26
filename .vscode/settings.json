@@ -1,0 +1,20 @@
+{
+    "window.autoDetectColorScheme": true,
+    "workbench.activityBar.autoHide": true,
+    "workbench.activityBar.compact": true,
+    "workbench.activityBar.location": "default",
+    "breadcrumbs.filePath": "off",
+    "breadcrumbs.enabled": true,
+    "workbench.editor.tabActionCloseVisibility": true,
+    "workbench.editor.autoLockGroups": {
+        "default": true,
+        "workbench.editor.chatSession": true,
+        "workbench.editor.chatDebug": true,
+        "workbench.editorinputs.searchEditorInput": true,
+        "imagePreview.previewEditor": true,
+        "workbench.editor.browser": true,
+        "workbench.editors.gettingStartedInput": true,
+        "gitlens.rebase": true,
+        "workbench.input.interactive": true
+    }
+}

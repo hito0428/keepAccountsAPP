@@ -40,7 +40,7 @@ function seedCategories(type, list) {
   const { c } = db.prepare('SELECT COUNT(*) AS c FROM categories WHERE type = ?').get(type);
   if (c > 0) return;
   const insert = db.prepare(
-    'INSERT INTO categories (parent_id, name, sort_order, type) VALUES (?, ?, ?, ?)'
+    'INSERT INTO categories (parent_id, name, sort_order, type, is_builtin) VALUES (?, ?, ?, ?, 1)'
   );
   list.forEach((cat, i) => {
     const { lastInsertRowid } = insert.run(null, cat.name, i, type);
@@ -61,7 +61,8 @@ function initDatabase() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       parent_id INTEGER,
       name TEXT NOT NULL,
-      sort_order INTEGER NOT NULL DEFAULT 0
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_builtin INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS expenses (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -83,6 +84,23 @@ function initDatabase() {
   const catCols = db.prepare('PRAGMA table_info(categories)').all().map((c) => c.name);
   if (!catCols.includes('type')) {
     db.exec("ALTER TABLE categories ADD COLUMN type TEXT NOT NULL DEFAULT 'expense'");
+  }
+  // 版本迁移：预置分类打上「出厂标签」（is_builtin=1），老账本升级时按内置清单补标记
+  if (!catCols.includes('is_builtin')) {
+    db.exec('ALTER TABLE categories ADD COLUMN is_builtin INTEGER NOT NULL DEFAULT 0');
+    const markBuiltin = (type, list) => {
+      for (const cat of list) {
+        const top = db
+          .prepare('SELECT id FROM categories WHERE parent_id IS NULL AND name = ? AND type = ?')
+          .get(cat.name, type);
+        if (!top) continue;
+        db.prepare('UPDATE categories SET is_builtin = 1 WHERE id = ?').run(top.id);
+        const upd = db.prepare('UPDATE categories SET is_builtin = 1 WHERE parent_id = ? AND name = ?');
+        for (const child of cat.children) upd.run(top.id, child);
+      }
+    };
+    markBuiltin('expense', BUILTIN_EXPENSE_CATEGORIES);
+    markBuiltin('income', BUILTIN_INCOME_CATEGORIES);
   }
 
   seedCategories('expense', BUILTIN_EXPENSE_CATEGORIES);
@@ -116,7 +134,7 @@ function registerIpcHandlers() {
 
   // 分类列表（含收支类型；不传 type 返回全部）
   ipcMain.handle('db:getCategories', (_event, type) => {
-    const base = 'SELECT id, parent_id, name, sort_order, type FROM categories';
+    const base = 'SELECT id, parent_id, name, sort_order, type, is_builtin FROM categories';
     if (RECORD_TYPES.includes(type)) {
       return db.prepare(`${base} WHERE type = ? ORDER BY sort_order, id`).all(type);
     }
@@ -309,8 +327,26 @@ function registerIpcHandlers() {
       .prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM categories WHERE parent_id = ?')
       .get(parentId);
     const { lastInsertRowid } = db
-      .prepare('INSERT INTO categories (parent_id, name, sort_order, type) VALUES (?, ?, ?, ?)')
+      .prepare('INSERT INTO categories (parent_id, name, sort_order, type, is_builtin) VALUES (?, ?, ?, ?, 0)')
       .run(parentId, n, maxRow.m + 1, parent.type);
+    return { ok: true, id: Number(lastInsertRowid) };
+  });
+
+  // 分类管理：新增一级大类（用户自建）
+  ipcMain.handle('db:addTopCategory', (_event, { name, type }) => {
+    const n = String(name || '').trim();
+    if (!n || n.length > 20) throw new Error('分类名称需为 1-20 个字符');
+    if (!RECORD_TYPES.includes(type)) throw new Error('分类类型不正确');
+    const dup = db
+      .prepare('SELECT id FROM categories WHERE parent_id IS NULL AND type = ? AND name = ?')
+      .get(type, n);
+    if (dup) throw new Error('该类型下已有同名大类');
+    const maxRow = db
+      .prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM categories WHERE parent_id IS NULL AND type = ?')
+      .get(type);
+    const { lastInsertRowid } = db
+      .prepare('INSERT INTO categories (parent_id, name, sort_order, type, is_builtin) VALUES (NULL, ?, ?, ?, 0)')
+      .run(n, maxRow.m + 1, type);
     return { ok: true, id: Number(lastInsertRowid) };
   });
 
@@ -318,18 +354,25 @@ function registerIpcHandlers() {
   ipcMain.handle('db:renameCategory', (_event, { id, name }) => {
     const n = String(name || '').trim();
     if (!n || n.length > 20) throw new Error('分类名称需为 1-20 个字符');
-    const r = db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(n, id);
-    if (r.changes === 0) throw new Error('分类不存在');
+    const cat = db.prepare('SELECT is_builtin FROM categories WHERE id = ?').get(id);
+    if (!cat) throw new Error('分类不存在');
+    if (cat.is_builtin) throw new Error('预置分类不能改名，只能改自己添加的分类');
+    db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(n, id);
     return { ok: true };
   });
 
   // 分类管理：删除二级小类（已有记录的分类不允许删除）
   ipcMain.handle('db:deleteCategory', (_event, id) => {
-    const cat = db.prepare('SELECT id, parent_id FROM categories WHERE id = ?').get(id);
+    const cat = db.prepare('SELECT id, parent_id, is_builtin FROM categories WHERE id = ?').get(id);
     if (!cat) throw new Error('分类不存在');
-    if (cat.parent_id === null) throw new Error('一级大类不能删除');
-    const used = db.prepare('SELECT COUNT(*) AS c FROM expenses WHERE category_id = ?').get(id).c;
-    if (used > 0) throw new Error(`该分类下已有 ${used} 笔记录，不能删除`);
+    if (cat.is_builtin) throw new Error('预置分类不能删除，只能删除自己添加的分类');
+    if (cat.parent_id === null) {
+      const subs = db.prepare('SELECT COUNT(*) AS c FROM categories WHERE parent_id = ?').get(id).c;
+      if (subs > 0) throw new Error('该大类下还有小类，请先删除小类');
+    } else {
+      const used = db.prepare('SELECT COUNT(*) AS c FROM expenses WHERE category_id = ?').get(id).c;
+      if (used > 0) throw new Error(`该分类下已有 ${used} 笔记录，不能删除`);
+    }
     db.prepare('DELETE FROM categories WHERE id = ?').run(id);
     return { ok: true };
   });

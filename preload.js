@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('heimaAPI', {
   getStatsByMonth: (month) => ipcRenderer.invoke('db:getStatsByMonth', month),
   getMonthlyTotals: () => ipcRenderer.invoke('db:getMonthlyTotals'),
   addCategory: (data) => ipcRenderer.invoke('db:addCategory', data),
+  addTopCategory: (data) => ipcRenderer.invoke('db:addTopCategory', data),
   renameCategory: (data) => ipcRenderer.invoke('db:renameCategory', data),
   deleteCategory: (id) => ipcRenderer.invoke('db:deleteCategory', id),
   exportCsv: () => ipcRenderer.invoke('db:exportCsv'),

@@ -12,6 +12,8 @@ export default function SettingsPage() {
   const [addType, setAddType] = useState('expense');
   const [topId, setTopId] = useState('');
   const [newName, setNewName] = useState('');
+  const [topType, setTopType] = useState('expense');
+  const [topName, setTopName] = useState('');
   const [editing, setEditing] = useState(null); // { id, name }
   const [deleteTarget, setDeleteTarget] = useState(null); // { id, name }
   const [error, setError] = useState('');
@@ -60,6 +62,23 @@ export default function SettingsPage() {
       await window.heimaAPI.addCategory({ name, parentId: Number(topId) });
       setNewName('');
       showToast('已添加');
+      loadCategories();
+    } catch (err) {
+      setError(cleanError(err));
+    }
+  };
+
+  const handleAddTop = async () => {
+    setError('');
+    const name = topName.trim();
+    if (!name) {
+      setError('请输入大类名称');
+      return;
+    }
+    try {
+      await window.heimaAPI.addTopCategory({ name, type: topType });
+      setTopName('');
+      showToast('已添加大类');
       loadCategories();
     } catch (err) {
       setError(cleanError(err));
@@ -146,9 +165,33 @@ export default function SettingsPage() {
 
       <div className="settings-card">
         <h3 className="settings-title">分类管理</h3>
-        <p className="settings-desc">添加、改名或删除二级小类。已有记录的分类不能删除。</p>
+        <p className="settings-desc">添加一级大类或二级小类；自建分类可改名、删除。预置分类带 🔒 标记，不可修改；已有记录的分类不能删除。</p>
 
         <div className="add-cat-row">
+          <span className="add-row-label">新增大类</span>
+          <select value={topType} onChange={(e) => setTopType(e.target.value)}>
+            {TYPES.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+          <input
+            className="cat-name-input"
+            type="text"
+            placeholder="新一级大类名称，如：宠物"
+            maxLength={20}
+            value={topName}
+            onChange={(e) => setTopName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleAddTop()}
+          />
+          <button className="btn-primary" onClick={handleAddTop}>
+            添加大类
+          </button>
+        </div>
+
+        <div className="add-cat-row">
+          <span className="add-row-label">新增小类</span>
           <select value={addType} onChange={(e) => switchAddType(e.target.value)}>
             {TYPES.map((t) => (
               <option key={t.key} value={t.key}>
@@ -185,7 +228,52 @@ export default function SettingsPage() {
                 .filter((c) => c.parent_id === null && c.type === t.key)
                 .map((top) => (
                   <div className="cat-group" key={top.id}>
-                    <span className="cat-group-name">{top.name}</span>
+                    {editing && editing.id === top.id ? (
+                      <span className="cat-chip editing">
+                        <input
+                          autoFocus
+                          value={editing.name}
+                          maxLength={20}
+                          onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleRename();
+                            if (e.key === 'Escape') setEditing(null);
+                          }}
+                        />
+                        <button className="chip-mini ok" onClick={handleRename}>
+                          确定
+                        </button>
+                        <button className="chip-mini" onClick={() => setEditing(null)}>
+                          取消
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="cat-group-name">
+                        {top.name}
+                        {top.is_builtin ? (
+                          <span className="cat-lock" title="预置分类，不能修改">
+                            🔒
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              className="chip-mini"
+                              title="改名"
+                              onClick={() => setEditing({ id: top.id, name: top.name })}
+                            >
+                              ✎
+                            </button>
+                            <button
+                              className="chip-mini danger"
+                              title="删除"
+                              onClick={() => setDeleteTarget({ id: top.id, name: top.name })}
+                            >
+                              ×
+                            </button>
+                          </>
+                        )}
+                      </span>
+                    )}
                     <div className="cat-chips">
                       {categories
                         .filter((c) => c.parent_id === top.id)
@@ -212,20 +300,28 @@ export default function SettingsPage() {
                           ) : (
                             <span className="cat-chip" key={c.id}>
                               {c.name}
-                              <button
-                                className="chip-mini"
-                                title="改名"
-                                onClick={() => setEditing({ id: c.id, name: c.name })}
-                              >
-                                ✎
-                              </button>
-                              <button
-                                className="chip-mini danger"
-                                title="删除"
-                                onClick={() => setDeleteTarget({ id: c.id, name: c.name })}
-                              >
-                                ×
-                              </button>
+                              {c.is_builtin ? (
+                                <span className="cat-lock" title="预置分类，不能修改">
+                                  🔒
+                                </span>
+                              ) : (
+                                <>
+                                  <button
+                                    className="chip-mini"
+                                    title="改名"
+                                    onClick={() => setEditing({ id: c.id, name: c.name })}
+                                  >
+                                    ✎
+                                  </button>
+                                  <button
+                                    className="chip-mini danger"
+                                    title="删除"
+                                    onClick={() => setDeleteTarget({ id: c.id, name: c.name })}
+                                  >
+                                    ×
+                                  </button>
+                                </>
+                              )}
                             </span>
                           )
                         )}
@@ -242,7 +338,7 @@ export default function SettingsPage() {
           <div className="modal-card" onClick={(ev) => ev.stopPropagation()}>
             <h3>删除分类？</h3>
             <p className="modal-desc">「{deleteTarget.name}」</p>
-            <p className="modal-warn">删除后不可恢复（已有记录的分类无法删除）</p>
+            <p className="modal-warn">删除后不可恢复（已有记录或小类的分类无法删除）</p>
             <div className="modal-actions">
               <button className="btn-plain" onClick={() => setDeleteTarget(null)}>
                 取消
