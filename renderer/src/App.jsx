@@ -3,12 +3,14 @@ import Sidebar from './components/Sidebar.jsx';
 import RecordPage from './components/pages/RecordPage.jsx';
 import BillsPage from './components/pages/BillsPage.jsx';
 import StatsPage from './components/pages/StatsPage.jsx';
+import SnakePage from './components/pages/SnakePage.jsx';
 import SettingsPage from './components/pages/SettingsPage.jsx';
 
 const PAGES = [
   { key: 'record', label: '✏️ 记一笔', component: RecordPage },
   { key: 'bills', label: '📋 账单', component: BillsPage },
   { key: 'stats', label: '📊 统计', component: StatsPage },
+  { key: 'snake', label: '🎮 贪吃蛇', component: SnakePage },
   { key: 'settings', label: '⚙️ 设置', component: SettingsPage },
 ];
 
