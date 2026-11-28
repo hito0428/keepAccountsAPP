@@ -3,6 +3,23 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+// 核心校验与计算逻辑已拆分到 app-logic.js（2026-11-29 用户拍板：测试框架 Vitest）
+const {
+  localDateStr,
+  isValidRecordType,
+  isValidAmountCents,
+  isValidDateStr,
+  isValidMonthStr,
+  isValidPaymentMethod,
+  isValidCategoryName,
+  daysInMonth,
+  calcAvgDaily,
+  buildLast12Months,
+  mergeMonthlyTotals,
+  escapeCsv,
+  formatCentsToYuan,
+  RECORD_TYPES,
+} = require('./app-logic');
 
 // 应用显示名称：记账APP（2026-11-27 用户拍板由「黑马记账」更名）
 app.setName('记账APP');
@@ -34,8 +51,6 @@ const BUILTIN_INCOME_CATEGORIES = [
   { name: '红包收入', children: ['红包礼金', '人情回礼'] },
   { name: '其他收入', children: ['其他杂项'] },
 ];
-
-const RECORD_TYPES = ['expense', 'income'];
 
 // 首次启动（或升级后）写入某类型的分类体系
 function seedCategories(type, list) {
@@ -110,27 +125,18 @@ function initDatabase() {
   console.log(`[记账APP] 数据库就绪：${dbPath}`);
 }
 
-// 今天的日期，格式 YYYY-MM-DD
-function localDateStr(d = new Date()) {
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${m}-${day}`;
-}
-
-const PAYMENT_METHODS = ['现金', '微信', '支付宝', '银行卡', '其他'];
-
 // 界面通过这里的「窗口」与数据库交互
 function registerIpcHandlers() {
   // 记一笔 / 改一笔共用：校验数据（含收支类型），通过则返回整理好的字段
   function validateRecord(data) {
     const { type, amountCents, categoryId, date, note = '', paymentMethod } = data || {};
-    if (!RECORD_TYPES.includes(type)) throw new Error('记录类型不正确');
-    if (!Number.isInteger(amountCents) || amountCents <= 0) throw new Error('金额不正确');
+    if (!isValidRecordType(type)) throw new Error('记录类型不正确');
+    if (!isValidAmountCents(amountCents)) throw new Error('金额不正确');
     const cat = db.prepare('SELECT id, parent_id, type FROM categories WHERE id = ?').get(categoryId);
     if (!cat || cat.parent_id === null) throw new Error('请选择二级分类');
     if (cat.type !== type) throw new Error('分类与记录类型不匹配');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('日期格式不正确');
-    if (!PAYMENT_METHODS.includes(paymentMethod)) throw new Error('支付方式不正确');
+    if (!isValidDateStr(date)) throw new Error('日期格式不正确');
+    if (!isValidPaymentMethod(paymentMethod)) throw new Error('支付方式不正确');
     return { type, amountCents, categoryId, date: String(date), note: String(note), paymentMethod };
   }
 
@@ -190,7 +196,7 @@ function registerIpcHandlers() {
       conds.push('e.type = ?');
       params.push(type);
     }
-    if (month && /^\d{4}-\d{2}$/.test(String(month))) {
+    if (month && isValidMonthStr(month)) {
       conds.push('e.date LIKE ?');
       params.push(`${month}%`);
     }
@@ -237,7 +243,7 @@ function registerIpcHandlers() {
   // 统计：某个月的支出总额、收入总额、结余、笔数、日均 + 各大类支出占比
   ipcMain.handle('db:getStatsByMonth', (_event, month) => {
     const m = String(month || '');
-    if (!/^\d{4}-\d{2}$/.test(m)) throw new Error('月份格式不正确');
+    if (!isValidMonthStr(m)) throw new Error('月份格式不正确');
     const row = db
       .prepare(
         `SELECT
@@ -259,29 +265,21 @@ function registerIpcHandlers() {
       )
       .all(`${m}%`);
     // 日均支出：当月按「已过天数」算，历史月份按该月总天数算
-    const [y, mm] = m.split('-').map(Number);
-    const now = new Date();
-    const isCurrentMonth = now.getFullYear() === y && now.getMonth() + 1 === mm;
-    const days = isCurrentMonth ? now.getDate() : new Date(y, mm, 0).getDate();
+    const days = daysInMonth(m);
     return {
       month: m,
       count: row.c,
       expenseTotalCents: row.expTotal,
       incomeTotalCents: row.incTotal,
       balanceCents: row.incTotal - row.expTotal,
-      avgDailyCents: row.expTotal / days,
+      avgDailyCents: calcAvgDaily(row.expTotal, days),
       byTop,
     };
   });
 
   // 统计：近 12 个月每月收入与支出（没有记录的月份补 0，保证趋势图连续）
   ipcMain.handle('db:getMonthlyTotals', () => {
-    const months = [];
-    const now = new Date();
-    for (let i = 11; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-    }
+    const months = buildLast12Months();
     const rows = db
       .prepare(
         `SELECT substr(date, 1, 7) AS m,
@@ -292,12 +290,7 @@ function registerIpcHandlers() {
       )
       .all();
     const map = Object.fromEntries(rows.map((r) => [r.m, r]));
-    return months.map((m) => ({
-      month: m,
-      expenseTotalCents: map[m]?.exp || 0,
-      incomeTotalCents: map[m]?.inc || 0,
-      count: map[m]?.c || 0,
-    }));
+    return mergeMonthlyTotals(months, map);
   });
 
   // 今天已记的支出/收入笔数和总额（金额以「分」为单位返回，界面再换算成元）
@@ -318,7 +311,7 @@ function registerIpcHandlers() {
   // 分类管理：新增二级小类（类型跟随所属一级大类）
   ipcMain.handle('db:addCategory', (_event, { name, parentId }) => {
     const n = String(name || '').trim();
-    if (!n || n.length > 20) throw new Error('分类名称需为 1-20 个字符');
+    if (!isValidCategoryName(name)) throw new Error('分类名称需为 1-20 个字符');
     const parent = db
       .prepare('SELECT id, type FROM categories WHERE id = ? AND parent_id IS NULL')
       .get(parentId);
@@ -337,7 +330,7 @@ function registerIpcHandlers() {
   // 分类管理：新增一级大类（用户自建）
   ipcMain.handle('db:addTopCategory', (_event, { name, type }) => {
     const n = String(name || '').trim();
-    if (!n || n.length > 20) throw new Error('分类名称需为 1-20 个字符');
+    if (!isValidCategoryName(name)) throw new Error('分类名称需为 1-20 个字符');
     if (!RECORD_TYPES.includes(type)) throw new Error('分类类型不正确');
     const dup = db
       .prepare('SELECT id FROM categories WHERE parent_id IS NULL AND type = ? AND name = ?')
@@ -355,7 +348,7 @@ function registerIpcHandlers() {
   // 分类管理：改名
   ipcMain.handle('db:renameCategory', (_event, { id, name }) => {
     const n = String(name || '').trim();
-    if (!n || n.length > 20) throw new Error('分类名称需为 1-20 个字符');
+    if (!isValidCategoryName(name)) throw new Error('分类名称需为 1-20 个字符');
     const cat = db.prepare('SELECT is_builtin FROM categories WHERE id = ?').get(id);
     if (!cat) throw new Error('分类不存在');
     if (cat.is_builtin) throw new Error('预置分类不能改名，只能改自己添加的分类');
@@ -397,10 +390,6 @@ function registerIpcHandlers() {
       filters: [{ name: 'CSV 文件', extensions: ['csv'] }],
     });
     if (canceled || !filePath) return { saved: false, reason: 'canceled' };
-    const esc = (v) => {
-      const s = String(v ?? '');
-      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    };
     const lines = [
       ['日期', '类型', '一级分类', '二级分类', '金额(元)', '支付方式', '备注', '创建时间', '修改时间'].join(','),
     ];
@@ -409,13 +398,13 @@ function registerIpcHandlers() {
         [
           r.date,
           r.type === 'income' ? '收入' : '支出',
-          esc(r.top_name),
-          esc(r.sub_name),
-          (r.amount_cents / 100).toFixed(2),
-          esc(r.payment_method),
-          esc(r.note),
-          esc(r.created_at),
-          esc(r.updated_at),
+          escapeCsv(r.top_name),
+          escapeCsv(r.sub_name),
+          formatCentsToYuan(r.amount_cents),
+          escapeCsv(r.payment_method),
+          escapeCsv(r.note),
+          escapeCsv(r.created_at),
+          escapeCsv(r.updated_at),
         ].join(',')
       );
     }
