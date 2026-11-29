@@ -1,0 +1,22 @@
+#!/bin/sh
+# 记账APP 提交门卫（2026-11-29 用户拍板 1A/3A）
+# 放行条件：tests.ok 与 quality.ok 两个标记文件都存在，且内容等于当前代码指纹
+# 指纹公式与 Tester / quality-engineer 写标记时完全一致
+
+fp=$( ( git diff HEAD 2>/dev/null; git status --porcelain ) | sha256sum | awk '{print $1}' )
+
+check() {
+  if [ -f "$1" ] && [ "$(cat "$1")" = "$fp" ]; then
+    echo "[门卫] ✅ $1 检查通过"
+  else
+    echo "[门卫] ❌ 提交被拒绝：缺少或已过期 $1"
+    echo "[门卫]    原因：单元测试/质量检查未通过，或检查之后代码又有改动"
+    echo "[门卫]    处理：说「提交」走完整检查流程（并行跑 Tester 与 quality-engineer）"
+    exit 1
+  fi
+}
+
+check .quality/tests.ok
+check .quality/quality.ok
+
+echo "[门卫] ✅ 放行：单元测试 + 质量检查均已通过"

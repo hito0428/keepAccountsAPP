@@ -7,3 +7,6 @@ renderer/dist/
 
 # 本机专属设置（不上传）
 .claude/settings.local.json
+
+# 提交门卫的通过标记（本地状态，不上传；2026-11-29）
+.quality/

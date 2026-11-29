@@ -78,6 +78,7 @@
 - **图表库**：ECharts（百度开源，中文文档，随应用本地打包、离线可用；2026-11-26 拍板）
 - **打包工具**：electron-builder（把代码变成可双击安装的 .exe / .dmg 安装包）；Windows 采用 NSIS 安装版（2026-11-26 用户拍板）；应用图标由 scripts/make-icon.js 自动生成（品牌蓝渐变 + 账本图案，2026-11-27 用户拍板重绘），用户可随时用自备图片替换
 - **测试框架**：Vitest（2026-11-29 用户拍板选方案B：彩色成绩单、自动重考，放弃零依赖的 Node 内置方案A）；核心逻辑已从 main.js 拆分到 app-logic.js，主进程与测试共用。**排障结论（2026-11-29）**：本机 forks/threads 模式必现"内部状态未初始化"报错，配置 `pool: 'vmForks'` 后正常；期间用户拍板把 Node 25 降到 24 LTS（v24.22.3，官方仅支持 22/24/26，长期看 24 更稳，保留）；最终 Vitest 5.1.2 + Node 24.22.3 + vmForks，首批测试 23 道全过
+- **提交门卫（2026-11-29 用户拍板 1A/2A/3A）**：git pre-commit 钩子拦截提交（脚本在 .githooks/pre-commit，需 `git config core.hooksPath .githooks` 生效）；放行标准=单元测试全绿 + 质检无高危（1A）；Tester 与 quality-engineer 完成后各写通过标记文件 .quality/tests.ok、.quality/quality.ok（内容为代码指纹），钩子校验标记存在且指纹匹配当前代码（3A 严格模式：检查后改动即失效）；提交入口为全局技能 git-commit（主会话并行派两代理，2A）。标记文件不随 git 上传（.quality/ 已忽略）
 
 ## 六、数据与隐私
 - 所有数据只保存在自己的电脑上，不连接任何服务器，不注册账号
