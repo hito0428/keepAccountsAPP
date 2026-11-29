@@ -1,5 +1,7 @@
 // 界面通用工具函数
-export const PAYMENT_METHODS = ['现金', '微信', '支付宝', '银行卡', '其他'];
+// 支付方式清单来自共享文件 shared/payment-methods.cjs，与主进程用同一份（2026-11-29 用户拍板抽公共件）
+import PAYMENT_METHODS from '../../shared/payment-methods.cjs';
+export { PAYMENT_METHODS };
 
 export function todayStr() {
   const d = new Date();

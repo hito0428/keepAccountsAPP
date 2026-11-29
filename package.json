@@ -34,6 +34,7 @@
     "files": [
       "main.js",
       "app-logic.js",
+      "shared/payment-methods.cjs",
       "preload.js",
       "renderer/dist/**/*",
       "package.json",

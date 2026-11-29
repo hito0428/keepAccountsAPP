@@ -4,8 +4,8 @@
 // 记录类型：expense=支出，income=收入
 const RECORD_TYPES = ['expense', 'income'];
 
-// 支付方式清单
-const PAYMENT_METHODS = ['现金', '微信', '支付宝', '银行卡', '其他'];
+// 支付方式清单：来自共享文件 shared/payment-methods.cjs（2026-11-29 用户拍板抽公共件，两处共用只改一处）
+const PAYMENT_METHODS = require('./shared/payment-methods.cjs');
 
 // 今天的日期，格式 YYYY-MM-DD
 function localDateStr(d = new Date()) {

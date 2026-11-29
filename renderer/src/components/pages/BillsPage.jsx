@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cleanError, fmtYuan, PAYMENT_METHODS, shortDate } from '../../utils.js';
 
+// 账单页面：查看、筛选、搜索、编辑、删除每一笔收支记录
+// 布局：顶部筛选工具条 → 中间一行当前结果的笔数和收支合计 → 下方逐条列出记录
+
 export default function BillsPage() {
   const [categories, setCategories] = useState([]);
   const [records, setRecords] = useState([]);
@@ -15,7 +18,7 @@ export default function BillsPage() {
   const [toast, setToast] = useState('');
   const [tick, setTick] = useState(0); // 手动刷新计数器
 
-  // 初始化：分类 + 有记录的月份
+  // 初始化：拉取全部分类（供筛选下拉框用）+ 有记录的月份列表，默认显示最近一个月
   useEffect(() => {
     window.heimaAPI
       .getCategories()
@@ -30,7 +33,8 @@ export default function BillsPage() {
       .catch(() => {});
   }, []);
 
-  // 筛选条件变化时拉取账单（搜索带 200ms 防抖）
+  // 筛选条件一变就重新拉账单。搜索框带 200ms 防抖：打字停手 0.2 秒才真正查询，
+  // 避免每敲一个字就查一次库；旧的定时器会被取消（return 里的清理），保证只查最后一次
   useEffect(() => {
     const t = setTimeout(() => {
       window.heimaAPI
@@ -48,6 +52,7 @@ export default function BillsPage() {
 
   const topCategories = categories.filter((c) => c.parent_id === null && c.type === 'expense');
   const topIncomeCategories = categories.filter((c) => c.parent_id === null && c.type === 'income');
+  // 当前筛选结果里的支出合计 / 收入合计（useMemo：只有记录变化时才重新计算，避免每次界面刷新都重算）
   const expTotal = useMemo(
     () => records.filter((e) => e.type === 'expense').reduce((s, e) => s + e.amount_cents, 0),
     [records]
@@ -56,12 +61,15 @@ export default function BillsPage() {
     () => records.filter((e) => e.type === 'income').reduce((s, e) => s + e.amount_cents, 0),
     [records]
   );
+  // 手动刷新：给"刷新计数器"加 1，上面的拉取效果依赖它，一变就会重新拉账单
   const refresh = () => setTick((t) => t + 1);
+  // 右下角提示，2.5 秒后自动消失
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 2500);
   };
 
+  // 点"编辑"：把这条记录的当前内容原样装进编辑表单（金额从"分"换回"元"显示）
   const startEdit = (e) => {
     setError('');
     setEditing({
@@ -76,11 +84,13 @@ export default function BillsPage() {
     });
   };
 
+  // 编辑时切换支出/收入：换成新类型下的第一个大类，并清空小类（两套分类不通用）
   const switchEditType = (nt) => {
     const first = categories.find((c) => c.parent_id === null && c.type === nt);
     setEditing({ ...editing, type: nt, topId: first ? first.id : '', subId: '' });
   };
 
+  // 保存编辑：同样先做金额与分类检查，再把"元"换成"分"提交；成功后关闭编辑面板并刷新列表
   const saveEdit = async () => {
     setError('');
     const trimmed = String(editing.amount).trim();
@@ -110,6 +120,7 @@ export default function BillsPage() {
     }
   };
 
+  // 删除记录（确认框点"删除"后执行），成功后刷新列表
   const doDelete = async () => {
     setError('');
     try {
@@ -198,6 +209,7 @@ export default function BillsPage() {
         {records.length === 0 && <div className="bills-empty">这个筛选条件下还没有记录</div>}
 
         {records.map((e) =>
+          // 正在编辑的这条：展开成编辑面板（三行：类型+金额 / 分类+日期+方式 / 备注+按钮）
           editing && editing.id === e.id ? (
             <div className="edit-panel" key={e.id}>
               <div className="edit-line">

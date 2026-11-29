@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { cleanError, fmtYuan, PAYMENT_METHODS, todayStr } from '../../utils.js';
 
+// 记一笔页面：录入一条支出或收入
+// 核心流程：选收支类型 → 填金额 → 选两级分类 → 选日期和支付方式 → 点保存写入本地数据库
+
 const MODES = [
   { key: 'expense', label: '支出' },
   { key: 'income', label: '收入' },
 ];
 
 export default function RecordPage() {
+  // —— 表单状态：每个输入框对应一个"状态口袋"，口袋内容一变，界面就自动跟着更新 ——
   const [categories, setCategories] = useState([]);
   const [mode, setMode] = useState('expense');
   const [amount, setAmount] = useState('');
@@ -26,6 +30,7 @@ export default function RecordPage() {
   const [saving, setSaving] = useState(false);
   const amountRef = useRef(null);
 
+  // 进入页面时做两件事：①拉取全部分类并默认选中第一个支出一级大类 ②刷新"今天已记"汇总条
   useEffect(() => {
     window.heimaAPI
       .getCategories()
@@ -38,6 +43,7 @@ export default function RecordPage() {
     refreshSummary();
   }, []);
 
+  // 刷新页面顶部的"今天支出 X 笔"汇总条（保存成功后也会调用）
   const refreshSummary = () => {
     window.heimaAPI
       .getTodaySummary()
@@ -45,9 +51,11 @@ export default function RecordPage() {
       .catch(() => {});
   };
 
+  // 两级联动：先按当前收支类型筛出一级大类，再按选中的大类筛出二级小类
   const topCategories = categories.filter((c) => c.parent_id === null && c.type === mode);
   const subCategories = categories.filter((c) => c.parent_id === topId);
 
+  // 切换支出/收入。小类必须清空——支出和收入是两套完全不同的分类表，上个类型的小类在新类型里不存在
   const switchMode = (m) => {
     if (m === mode) return;
     setMode(m);
@@ -57,6 +65,8 @@ export default function RecordPage() {
     setTopId(first ? first.id : '');
   };
 
+  // 保存按钮：先做三道检查（金额格式合法、大于 0、已选二级分类），
+  // 再把"元"换算成"分"入库（数据库以分存储，避免小数计算误差：12.50 元 = 1250 分）
   const handleSave = async () => {
     setError('');
     const trimmed = amount.trim();
@@ -88,6 +98,7 @@ export default function RecordPage() {
         paymentMethod: payment,
       });
       if (result?.ok) {
+        // 保存成功：弹 2.5 秒提示 → 清空金额和备注 → 光标回到金额框方便连续记账 → 刷新今日汇总
         setToast(`已保存${mode === 'income' ? '收入' : '支出'} ¥${amt.toFixed(2)}`);
         setAmount('');
         setNote('');
@@ -109,6 +120,7 @@ export default function RecordPage() {
         <p className="page-desc">记录今天的每一笔收支</p>
       </header>
 
+      {/* 今天已记的汇总条：有记录时才显示 */}
       {summary.count + summary.incomeCount > 0 && (
         <div className="today-summary">
           今天支出 <b>{summary.count}</b> 笔 <b>{fmtYuan(summary.totalCents)}</b>

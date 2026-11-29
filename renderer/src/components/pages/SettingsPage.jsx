@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { cleanError } from '../../utils.js';
 
+// 设置页面：分类管理 + 数据备份
+// 分类规则：预置分类（带 🔒 标记）不可改不可删；自建分类可增、改、删；已有记录的分类不能删
+
 const TYPES = [
   { key: 'expense', label: '支出分类' },
   { key: 'income', label: '收入分类' },
@@ -14,16 +17,19 @@ export default function SettingsPage() {
   const [newName, setNewName] = useState('');
   const [topType, setTopType] = useState('expense');
   const [topName, setTopName] = useState('');
+  // editing = 正在改名的分类（弹出行内输入框）；deleteTarget = 等待确认删除的分类（弹确认框）
   const [editing, setEditing] = useState(null); // { id, name }
   const [deleteTarget, setDeleteTarget] = useState(null); // { id, name }
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
 
+  // 右下角弹出提示，3 秒后自动消失
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3000);
   };
 
+  // 拉取全部分类并默认选中第一个支出大类；每次增删改成功后都会重新调用刷新列表
   const loadCategories = () => {
     window.heimaAPI
       .getCategories()
@@ -35,6 +41,7 @@ export default function SettingsPage() {
       .catch((e) => setError('分类加载失败：' + cleanError(e)));
   };
 
+  // 进入页面时：加载分类 + 读取数据文件保存位置显示在页面上
   useEffect(() => {
     loadCategories();
     window.heimaAPI.getDataPath().then(setDataPath).catch(() => {});
@@ -44,6 +51,7 @@ export default function SettingsPage() {
     (c) => c.parent_id === null && c.type === addType
   );
 
+  // 切换"新增小类"的收支类型：清空已输入的名字、重新选中该类型下第一个大类
   const switchAddType = (t) => {
     setAddType(t);
     setNewName('');
@@ -51,6 +59,7 @@ export default function SettingsPage() {
     setTopId(first ? first.id : '');
   };
 
+  // 新增二级小类：名称非空检查后交给主程序；重复名、超长等错误由主程序把关并回传提示
   const handleAdd = async () => {
     setError('');
     const name = newName.trim();
@@ -68,6 +77,7 @@ export default function SettingsPage() {
     }
   };
 
+  // 新增一级大类：除了名字，还要带上它属于支出还是收入（类型由上方下拉框选择）
   const handleAddTop = async () => {
     setError('');
     const name = topName.trim();
@@ -85,6 +95,7 @@ export default function SettingsPage() {
     }
   };
 
+  // 改名（大小类共用）：预置分类的改名按钮根本不会出现（有 🔒 拦截），能走到这里的都是自建分类
   const handleRename = async () => {
     setError('');
     const name = editing.name.trim();
@@ -102,6 +113,7 @@ export default function SettingsPage() {
     }
   };
 
+  // 删除分类（点确认框里的"删除"后才执行）：主程序会拦下"已有记录的分类"并回传原因
   const handleDelete = async () => {
     setError('');
     try {
@@ -115,6 +127,7 @@ export default function SettingsPage() {
     }
   };
 
+  // 导出 CSV 备份：主程序弹出"另存为"对话框让用户选位置；没有记录或用户取消时给出对应提示
   const handleExport = async () => {
     setError('');
     try {
@@ -126,6 +139,7 @@ export default function SettingsPage() {
     }
   };
 
+  // 在资源管理器里打开数据文件所在文件夹（方便手动备份/查看账本文件）
   const handleOpenFolder = async () => {
     try {
       await window.heimaAPI.openDataFolder();
@@ -250,6 +264,7 @@ export default function SettingsPage() {
                     ) : (
                       <span className="cat-group-name">
                         {top.name}
+                        {/* 预置分类只显示 🔒；自建分类才有改名/删除按钮 */}
                         {top.is_builtin ? (
                           <span className="cat-lock" title="预置分类，不能修改">
                             🔒
@@ -333,6 +348,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {/* 删除确认框：点遮罩层或"取消"关闭；点"删除"才真正执行 */}
       {deleteTarget && (
         <div className="modal-mask" onClick={() => setDeleteTarget(null)}>
           <div className="modal-card" onClick={(ev) => ev.stopPropagation()}>

@@ -228,7 +228,8 @@ function registerIpcHandlers() {
       params.push(kw, kw, kw, kw);
     }
     if (conds.length) sql += ' WHERE ' + conds.join(' AND ');
-    sql += ' ORDER BY e.date DESC, e.id DESC LIMIT 500';
+    // 2026-11-29 用户拍板：去掉 500 条上限，账单全量返回（个人记账数据量无压力，保证合计金额准确）
+    sql += ' ORDER BY e.date DESC, e.id DESC';
     return db.prepare(sql).all(...params);
   });
 
